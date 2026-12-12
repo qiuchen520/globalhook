@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: 编译模块（LSPatch 直接吃的 apk）
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: 抽 payload.dex（纯 smali 注入用）
+        run: |
+          set -e
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          mkdir -p out
+          CLS=$(find app/build/intermediates/javac/debug -type f \
+                \( -name 'Bootstrap*.class' -o -name 'Inject*.class' -o -name 'Panel*.class' \) | tr '\n' ' ')
+          echo "classes: $CLS"
+          "$ANDROID_HOME/build-tools/$BT/d8" --min-api 24 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output out $CLS
+          mv out/classes.dex payload.dex
+          ls -l payload.dex
+
+      - name: 打包注入工具链
+        run: |
+          mkdir -p dist/injector
+          cp -r injector/* dist/injector/
+          cp payload.dex dist/injector/payload.dex
+          cp app/build/outputs/apk/debug/app-debug.apk dist/GlobalHook-module.apk
+          cd dist && zip -r ../GlobalHook-toolchain.zip . >/dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlobalHook
+          path: |
+            dist/GlobalHook-module.apk
+            GlobalHook-toolchain.zip
+            payload.dex

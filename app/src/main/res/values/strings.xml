@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GlobalHook</string>
+    <string name="module_desc">全局注入器：给任意 App 的 WebView 挂上面板</string>
+    <string-array name="xposed_scope" />
+</resources>
